@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ultimate Task Manager</title>
+<style>
+:root {
+  --bg-dark:#1c1c1c; --bg-light:#f4f4f4; --text-dark:#fff; --text-light:#222;
+  --primary:#00acc1; --primary-hover:#00838f; --danger:#e57373; --danger-hover:#d32f2f;
+  --completed:#757575; --high:#e53935; --medium:#fbc02d; --low:#43a047;
+}
+body {
+  font-family:'Poppins',sans-serif; background:var(--bg-dark); color:var(--text-dark);
+  padding:2rem; display:flex; flex-direction:column; align-items:center; transition:.3s;
+}
+body.light-mode { background:var(--bg-light); color:var(--text-light);}
+h1 { text-align:center; font-size:3rem; font-weight:bold; background:linear-gradient(120deg,#fff,#bbb,#fff); background-size:300% 300%; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:shine 3s linear infinite; text-shadow:1px 1px 2px rgba(0,0,0,.5);}
+@keyframes shine {0%{background-position:0% 50%;}50%{background-position:100% 50%;}100%{background-position:0% 50%;}}
+
+#todo-container {max-width:550px;width:100%;background:#262626;padding:2rem;border-radius:15px;box-shadow:0 10px 25px rgba(0,0,0,.5);transition:background .3s;}
+body.light-mode #todo-container {background:#fff;}
+.input-group, #controls {display:flex; gap:.5rem; flex-wrap:wrap; margin-bottom:1rem;}
+input, select, .search-input {flex:1;padding:.75rem 1rem;border-radius:12px;border:2px solid #555;font-size:1rem;outline:none;background:#333;color:#fff;transition:all .3s;}
+body.light-mode input,body.light-mode select,body.light-mode .search-input{background:#f0f0f0;color:#222;border:2px solid #ccc;}
+input::placeholder {color:#bbb;}
+button {padding:.75rem 1rem;border-radius:12px;border:none;background:var(--primary);color:#fff;cursor:pointer;font-weight:bold;transition:.3s;}
+button:hover{background:var(--primary-hover);}
+ul{list-style:none;padding:0;margin:0;}
+li{display:flex;justify-content:space-between;align-items:center;padding:.75rem 1rem;margin-bottom:.75rem;border-radius:12px;background:#333;cursor:pointer;transition:.3s;font-weight:bold;font-size:1.1rem;color:#fff;opacity:0; transform: translateX(-20px);}
+li.completed{text-decoration:line-through;background:var(--completed);color:#ccc;}
+li button{background:var(--danger);color:#fff;border:none;border-radius:8px;padding:.25rem .5rem;cursor:pointer;transition:.3s;}
+li button:hover{background:var(--danger-hover);}
+.task-meta{font-size:.8rem;color:#bbb;margin-left:10px;}
+#stats{margin-bottom:1rem;width:100%;display:flex;justify-content:space-between;align-items:center;}
+#progress-container{width:100%;background:#555;border-radius:12px;height:12px;overflow:hidden;margin-top:5px;}
+#progress-bar{height:100%;background:var(--primary);width:0%;transition:.3s;}
+.overdue{color:red;font-weight:bold;}
+</style>
+</head>
+<body>
+
+<h1>Ultimate Task Manager</h1>
+<button id="theme-toggle">Toggle Light/Dark Mode</button>
+
+<div id="todo-container">
+
+<div id="stats">
+  <span id="task-count">Tasks: 0 | Completed: 0 | Pending: 0</span>
+  <span id="undo-btn" style="cursor:pointer;color:var(--primary);">Undo Delete</span>
+</div>
+<div id="progress-container"><div id="progress-bar"></div></div>
+
+<input type="text" id="taskInput" placeholder="Add a task...">
+<select id="prioritySelect">
+  <option value="Normal">Normal</option>
+  <option value="High">High</option>
+  <option value="Low">Low</option>
+</select>
+<input type="date" id="dueDate">
+<input type="text" id="category" placeholder="Category">
+<select id="recurringSelect">
+  <option value="none">No Repeat</option>
+  <option value="daily">Daily</option>
+  <option value="weekly">Weekly</option>
+  <option value="monthly">Monthly</option>
+</select>
+<button id="addBtn">Add Task</button>
+
+<input type="text" class="search-input" placeholder="Search tasks..." id="searchInput">
+
+<div id="controls">
+  <button id="clearCompleted">Clear Completed</button>
+  <button id="clearAll">Clear All</button>
+  <button id="showAll">Show All</button>
+  <button id="showCompleted">Show Completed</button>
+  <button id="showPending">Show Pending</button>
+  <button id="sortBtn">Sort by Due Date</button>
+  <button id="exportBtn">Export Tasks</button>
+  <button id="importBtn">Import Tasks</button>
+  <input type="file" id="importFile" style="display:none;" accept=".json">
+</div>
+
+<ul id="taskList"></ul>
+</div>
+
+<script>
+const taskInput=document.getElementById('taskInput'), addBtn=document.getElementById('addBtn'),
+taskList=document.getElementById('taskList'), themeToggle=document.getElementById('theme-toggle'),
+searchInput=document.getElementById('searchInput'), clearCompletedBtn=document.getElementById('clearCompleted'),
+showAllBtn=document.getElementById('showAll'), showCompletedBtn=document.getElementById('showCompleted'),
+showPendingBtn=document.getElementById('showPending'), prioritySelect=document.getElementById('prioritySelect'),
+dueDateInput=document.getElementById('dueDate'), categoryInput=document.getElementById('category'),
+exportBtn=document.getElementById('exportBtn'), importBtn=document.getElementById('importBtn'),
+importFile=document.getElementById('importFile'), clearAllBtn=document.getElementById('clearAll'),
+sortBtn=document.getElementById('sortBtn'), recurringSelect=document.getElementById('recurringSelect'),
+undoBtn=document.getElementById('undo-btn'), taskCountSpan=document.getElementById('task-count'),
+progressBar=document.getElementById('progress-bar');
+
+let tasks=JSON.parse(localStorage.getItem('tasks'))||[], lastDeleted=null;
+
+function saveTasks(){localStorage.setItem('tasks',JSON.stringify(tasks));}
+function updateStats(){
+  const total=tasks.length, completed=tasks.filter(t=>t.completed).length, pending=total-completed;
+  taskCountSpan.textContent=`Tasks: ${total} | Completed: ${completed} | Pending: ${pending}`;
+  progressBar.style.width=(total?completed/total*100:0)+'%';
+}
+function addRecurring(task){
+  if(task.recurring!=='none'&&!task.completed){
+    const now=new Date(), due=new Date(task.dueDate);
+    let nextDue=new Date(due);
+    if(task.recurring==='daily') nextDue.setDate(due.getDate()+1);
+    else if(task.recurring==='weekly') nextDue.setDate(due.getDate()+7);
+    else if(task.recurring==='monthly') nextDue.setMonth(due.getMonth()+1);
+    task.dueDate=nextDue.toISOString().split('T')[0];
+  }
+}
+
+function renderTasks(filter='all', search=''){
+  taskList.innerHTML='';
+  tasks.filter(t=>{
+    if(filter==='completed') return t.completed;
+    if(filter==='pending') return !t.completed;
+    return true;
+  }).filter(t=>t.text.toLowerCase().includes(search.toLowerCase()))
+  .forEach((task,index)=>{
+    const li=document.createElement('li'); li.setAttribute('draggable','true');
+    li.style.opacity=0; li.style.transform='translateX(-20px)';
+    setTimeout(()=>{li.style.opacity=1; li.style.transform='translateX(0)';},50*index);
+    const dueDateClass=(task.dueDate && !task.completed && new Date(task.dueDate)<new Date())?'overdue':'';
+    let color='';
+    if(task.priority==='High') color='var(--high)'; else if(task.priority==='Low') color='var(--low)'; else color='var(--primary)';
+    li.innerHTML=`<span style="color:${color}">${task.text}</span> <span class="task-meta ${dueDateClass}">[${task.priority}] [${task.category||'No Category'}] [${task.dueDate||'No Due Date'}]</span>`;
+    if(task.completed) li.classList.add('completed');
+
+    li.addEventListener('click',()=>{tasks[index].completed=!tasks[index].completed; addRecurring(tasks[index]); saveTasks(); renderTasks();});
+    li.addEventListener('dblclick',()=>{const newText=prompt('Edit task:',task.text); if(newText){tasks[index].text=newText; saveTasks(); renderTasks();}});
+
+    const delBtn=document.createElement('button'); delBtn.textContent='X';
+    delBtn.addEventListener('click',e=>{e.stopPropagation(); lastDeleted={task:tasks[index],index}; tasks.splice(index,1); saveTasks(); renderTasks();});
+    li.appendChild(delBtn);
+
+    li.addEventListener('dragstart',e=>e.dataTransfer.setData('text/plain',index));
+    li.addEventListener('dragover',e=>e.preventDefault());
+    li.addEventListener('drop',e=>{e.preventDefault(); const draggedIndex=e.dataTransfer.getData('text/plain'); [tasks[index],tasks[draggedIndex]]=[tasks[draggedIndex],tasks[index]]; saveTasks(); renderTasks();});
+    taskList.appendChild(li);
+
+    // Notification for due today
+    if(Notification.permission==='granted' && task.dueDate){
+      const due=new Date(task.dueDate), now=new Date();
+      if(due.toDateString()===now.toDateString() && !task.completed) new Notification(`Task due today: ${task.text}`);
+    }
+  });
+  updateStats();
+}
+
+addBtn.addEventListener('click',addTask);
+taskInput.addEventListener('keypress',e=>{if(e.key==='Enter') addTask();});
+
+function addTask(){
+  const text=taskInput.value.trim(); if(!text) return;
+  const task={text,priority:prioritySelect.value,dueDate:dueDateInput.value,category:categoryInput.value,recurring:recurringSelect.value,completed:false};
+  tasks.push(task); saveTasks(); renderTasks();
+  taskInput.value=''; dueDateInput.value=''; categoryInput.value=''; recurringSelect.value='none';
+}
+
+themeToggle.addEventListener('click',()=>document.body.classList.toggle('light-mode'));
+searchInput.addEventListener('input',()=>renderTasks('all',searchInput.value));
+clearCompletedBtn.addEventListener('click',()=>{tasks=tasks.filter(t=>!t.completed); saveTasks(); renderTasks();});
+clearAllBtn.addEventListener('click',()=>{tasks=[]; saveTasks(); renderTasks();});
+showAllBtn.addEventListener('click',()=>renderTasks('all'));
+showCompletedBtn.addEventListener('click',()=>renderTasks('completed'));
+showPendingBtn.addEventListener('click',()=>renderTasks('pending'));
+
+sortBtn.addEventListener('click',()=>{tasks.sort((a,b)=> new Date(a.dueDate||0)-new Date(b.dueDate||0)); saveTasks(); renderTasks();});
+exportBtn.addEventListener('click',()=>{const dataStr="data:text/json;charset=utf-8,"+encodeURIComponent(JSON.stringify(tasks)); const dl=document.createElement('a'); dl.setAttribute("href",dataStr); dl.setAttribute("download","tasks.json"); dl.click();});
+importBtn.addEventListener('click',()=>importFile.click());
+importFile.addEventListener('change',e=>{const file=e.target.files[0]; if(!file) return; const reader=new FileReader(); reader.onload=ev=>{try{tasks=JSON.parse(ev.target.result); saveTasks(); renderTasks();}catch(err){alert("Invalid JSON");}}; reader.readAsText(file);});
+
+undoBtn.addEventListener('click',()=>{if(lastDeleted){tasks.splice(lastDeleted.index,0,lastDeleted.task); saveTasks(); renderTasks(); lastDeleted=null;}});
+
+if(Notification.permission!=="granted") Notification.requestPermission();
+renderTasks();
+</script>
+
+</body>
+</html>

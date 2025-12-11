@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Advanced Scientific Calculator</title>
+<style>
+  :root {
+    --bg-color: #f0f2f5;
+    --text-color: #000;
+    --panel-bg: #fff;
+    --btn-number: #e0e0e0;
+    --btn-operator: #f57c00;
+    --btn-function: #1976d2;
+    --history-border: #eee;
+    --highlight-number: #1976d2;
+    --highlight-operator: #f57c00;
+    --highlight-function: #4caf50;
+  }
+
+  [data-theme="dark"] {
+    --bg-color: #1e1e1e;
+    --text-color: #f0f0f0;
+    --panel-bg: #2b2b2b;
+    --btn-number: #555;
+    --btn-operator: #f57c00;
+    --btn-function: #1976d2;
+    --history-border: #444;
+    --highlight-number: #4fc3f7;
+    --highlight-operator: #ff9800;
+    --highlight-function: #81c784;
+  }
+
+  body {
+    font-family: 'Arial', sans-serif;
+    background: var(--bg-color);
+    color: var(--text-color);
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 2rem;
+    gap: 20px;
+    position: relative;
+    transition: background 0.3s, color 0.3s;
+  }
+
+  #history, #calculator {
+    background: var(--panel-bg);
+    transition: background 0.3s, color 0.3s;
+    border-radius: 15px;
+    box-shadow: 0 5px 20px rgba(0,0,0,0.2);
+  }
+
+  #history {
+    width: 300px;
+    padding: 1rem;
+    max-height: 600px;
+    overflow-y: auto;
+  }
+
+  #history h2 {
+    margin-top: 0;
+    font-size: 1.2rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  #history button.theme-btn { display: none; }
+
+  #history ul, #memoryList { list-style: none; padding: 0; margin: 0; }
+  #history li, #memoryList li {
+    margin-bottom: 10px;
+    font-size: 0.95rem;
+    border-bottom: 1px solid var(--history-border);
+    padding-bottom: 5px;
+    word-wrap: break-word;
+    cursor: pointer;
+    opacity: 0;
+    transform: translateX(-10px);
+    animation: fadeIn 0.3s forwards;
+  }
+
+  @keyframes fadeIn { to { opacity: 1; transform: translateX(0); } }
+
+  #calculator {
+    width: 380px;
+    padding: 1rem;
+    position: relative;
+  }
+
+  /* Theme logo outside calculator */
+  #themeLogo {
+    position:absolute;
+    top: 20px;
+    left: calc(50% + 400px); /* Adjust based on calculator position */
+    font-size: 1.8rem;
+    cursor: pointer;
+    transition: transform 0.2s;
+  }
+  #themeLogo:hover { transform: scale(1.2); }
+
+  #result {
+    width: 95%;
+    height: 60px;
+    font-size: 1.4rem;
+    margin-bottom: 10px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    overflow-x: auto;
+    white-space: nowrap;
+    background: var(--panel-bg);
+    color: var(--text-color);
+    transition: background 0.3s, color 0.3s;
+    position: relative;
+  }
+
+  #highlight {
+    width: 100%;
+    height: 60px;
+    font-size: 1.4rem;
+    margin-bottom: 10px;
+    padding: 0 10px;
+    border-radius: 8px;
+    pointer-events: none;
+    position: absolute;
+    top: 0;
+    left: 0;
+    color: transparent;
+    white-space: pre;
+    overflow-x: auto;
+  }
+
+  .btn {
+    width: 60px;
+    height: 50px;
+    margin: 2px;
+    font-size: 1rem;
+    border: none;
+    border-radius: 10px;
+    box-shadow: 0 3px #aaa;
+    cursor: pointer;
+    transition: all 0.15s ease, background 0.3s, color 0.3s;
+    flex-shrink: 0;
+  }
+  .btn:active { transform: translateY(3px) scale(0.98); box-shadow: 0 0 #aaa; }
+  .operator { background: var(--btn-operator); color: white; }
+  .function { background: var(--btn-function); color: white; }
+  .number { background: var(--btn-number); color: var(--text-color); }
+  .row { display: flex; justify-content: center; flex-wrap: wrap; margin: 0; }
+
+  #memoryList li { display:flex; justify-content:space-between; cursor: default; }
+  #memoryList li button { background:red; border:none; color:white; border-radius:4px; padding:0 5px; margin-left:5px; cursor:pointer;}
+</style>
+</head>
+<body>
+
+<!-- Theme Logo outside calculator -->
+<div id="themeLogo" onclick="toggleTheme()">☀️</div>
+
+<!-- History panel -->
+<div id="history">
+  <h2>History <button onclick="clearHistory()">Clear</button></h2>
+  <ul id="historyList"></ul>
+  <h3>Memory</h3>
+  <ul id="memoryList"></ul>
+</div>
+
+<!-- Calculator panel -->
+<div id="calculator">
+  <div style="position:relative;">
+    <pre id="highlight"></pre>
+    <input type="text" id="result" oninput="highlightSyntax()" readonly>
+  </div>
+
+  <div class="row">
+    <button class="btn operator" onclick="clearResult()" style="background:red;color:white;">C</button>
+    <button class="btn operator" onclick="backspace()">⌫</button>
+    <button class="btn function" id="degToggle" onclick="toggleDegree()">Deg</button>
+  </div>
+
+  <div class="row">
+    <button class="btn function" onclick="appendTrig('sin')">sin</button>
+    <button class="btn function" onclick="appendTrig('cos')">cos</button>
+    <button class="btn function" onclick="appendTrig('tan')">tan</button>
+    <button class="btn function" onclick="appendTrig('asin')">asin</button>
+    <button class="btn function" onclick="appendTrig('acos')">acos</button>
+    <button class="btn function" onclick="appendTrig('atan')">atan</button>
+    <button class="btn function" onclick="appendTrig('sinh')">sinh</button>
+    <button class="btn function" onclick="appendTrig('cosh')">cosh</button>
+    <button class="btn function" onclick="appendTrig('tanh')">tanh</button>
+  </div>
+
+  <div class="row">
+    <button class="btn function" onclick="appendValue('Math.log(')">ln</button>
+    <button class="btn function" onclick="appendValue('Math.log10(')">log</button>
+    <button class="btn function" onclick="appendValue('Math.sqrt(')">√</button>
+    <button class="btn function" onclick="appendValue('^')">^</button>
+    <button class="btn function" onclick="appendValue('Math.PI')">π</button>
+    <button class="btn function" onclick="appendValue('Math.E')">e</button>
+    <button class="btn function" onclick="appendValue('(')">(</button>
+    <button class="btn function" onclick="appendValue(')')">)</button>
+  </div>
+
+  <div class="row">
+    <button class="btn number" onclick="appendValue('7')">7</button>
+    <button class="btn number" onclick="appendValue('8')">8</button>
+    <button class="btn number" onclick="appendValue('9')">9</button>
+    <button class="btn operator" onclick="appendValue('/')">÷</button>
+  </div>
+
+  <div class="row">
+    <button class="btn number" onclick="appendValue('4')">4</button>
+    <button class="btn number" onclick="appendValue('5')">5</button>
+    <button class="btn number" onclick="appendValue('6')">6</button>
+    <button class="btn operator" onclick="appendValue('*')">×</button>
+  </div>
+
+  <div class="row">
+    <button class="btn number" onclick="appendValue('1')">1</button>
+    <button class="btn number" onclick="appendValue('2')">2</button>
+    <button class="btn number" onclick="appendValue('3')">3</button>
+    <button class="btn operator" onclick="appendValue('-')">−</button>
+  </div>
+
+  <div class="row">
+    <button class="btn number" onclick="appendValue('0')">0</button>
+    <button class="btn number" onclick="appendValue('.')">.</button>
+    <button class="btn operator" onclick="calculate()">=</button>
+    <button class="btn operator" onclick="appendValue('+')">+</button>
+  </div>
+
+  <div class="row">
+    <button class="btn function" onclick="memoryClear()">MC</button>
+    <button class="btn function" onclick="memoryRecall()">MR</button>
+    <button class="btn function" onclick="memoryAdd()">M+</button>
+    <button class="btn function" onclick="memorySubtract()">M-</button>
+  </div>
+</div>
+
+<script>
+const result=document.getElementById('result');
+const highlight=document.getElementById('highlight');
+const historyList=document.getElementById('historyList');
+const memoryList=document.getElementById('memoryList');
+const themeLogo=document.getElementById('themeLogo');
+let memory=[];
+let degMode=true;
+
+// Theme handling
+let currentTheme=localStorage.getItem('calcTheme')||'light';
+document.documentElement.setAttribute('data-theme',currentTheme);
+updateLogo();
+function toggleTheme(){
+  currentTheme=currentTheme==='light'?'dark':'light';
+  document.documentElement.setAttribute('data-theme',currentTheme);
+  localStorage.setItem('calcTheme',currentTheme);
+  updateLogo();
+}
+function updateLogo(){ themeLogo.textContent=currentTheme==='light'?'☀️':'🌙'; }
+
+// History
+let historyData=JSON.parse(localStorage.getItem('calcHistory'))||[];
+historyData.forEach(item=>addHistoryItem(item));
+
+// Memory
+let memoryData=JSON.parse(localStorage.getItem('calcMemory'))||[];
+memoryData.forEach(item=>addMemoryItem(item));
+
+function highlightSyntax(){
+  let val=result.value;
+  val=val.replace(/(\b\d+\.?\d*\b)/g, `<span style="color:var(--highlight-number)">$1</span>`);
+  val=val.replace(/([+\-*/^=])/g, `<span style="color:var(--highlight-operator)">$1</span>`);
+  val=val.replace(/(Math\.[a-zA-Z]+)/g, `<span style="color:var(--highlight-function)">$1</span>`);
+  highlight.innerHTML=val;
+}
+
+function appendValue(val){ result.value+=val; highlightSyntax(); result.scrollLeft=result.scrollWidth;}
+function appendTrig(fn){
+  if(degMode) result.value+=`Math.${fn}(Math.PI/180*`;
+  else result.value+=`Math.${fn}(`;
+  highlightSyntax(); result.scrollLeft=result.scrollWidth;
+}
+function toggleDegree(){ degMode=!degMode; document.getElementById('degToggle').textContent=degMode?'Deg':'Rad'; }
+function backspace(){ result.value=result.value.slice(0,-1); highlightSyntax(); }
+function clearResult(){ result.value=''; highlightSyntax(); result.style.color='#000'; }
+
+function calculate(){
+  try{
+    let expression=result.value;
+    const openParens=(expression.match(/\(/g)||[]).length;
+    const closeParens=(expression.match(/\)/g)||[]).length;
+    if(openParens>closeParens) expression+=')'.repeat(openParens-closeParens);
+    expression=expression.replace(/\^/g,'**');
+    expression=expression.replace(/(\d+)!/g,(_,n)=>{ let fact=1; for(let i=1;i<=parseInt(n);i++) fact*=i; return fact;});
+    let value=eval(expression);
+    result.value=value; highlightSyntax(); result.style.color='#000'; result.scrollLeft=result.scrollWidth;
+
+    const timestamp=new Date().toLocaleString();
+    const item=`[${timestamp}] ${expression} = ${value}`;
+    addHistoryItem(item);
+    historyData.unshift(item);
+    localStorage.setItem('calcHistory',JSON.stringify(historyData));
+  } catch(e){ result.value='Error'; result.style.color='red'; }
+}
+
+function addHistoryItem(item){
+  const li=document.createElement('li'); li.innerHTML=item;
+  li.onclick=()=>{ result.value=item.split(' = ')[0].replace(/^\[\d.*?\]\s/,''); highlightSyntax(); result.scrollLeft=result.scrollWidth; }
+  historyList.prepend(li);
+}
+
+function clearHistory(){ historyData=[]; localStorage.removeItem('calcHistory'); historyList.innerHTML=''; }
+
+// Memory functions
+function memoryClear(){ memory=[]; memoryList.innerHTML=''; localStorage.removeItem('calcMemory'); }
+function memoryAdd(){ let val=parseFloat(result.value)||0; memory.push(val); addMemoryItem(val); localStorage.setItem('calcMemory',JSON.stringify(memory)); }
+function memorySubtract(){ let val=parseFloat(result.value)||0; memory.push(-val); addMemoryItem(-val); localStorage.setItem('calcMemory',JSON.stringify(memory)); }
+function memoryRecall(){ if(memory.length>0) appendValue(memory[memory.length-1]); }
+function addMemoryItem(val){ const li=document.createElement('li'); li.textContent=val; const btn=document.createElement('button'); btn.textContent='x'; btn.onclick=()=>{ memory.splice(memory.indexOf(val),1); li.remove(); localStorage.setItem('calcMemory',JSON.stringify(memory)); }; li.appendChild(btn); memoryList.appendChild(li); }
+
+// Keyboard
+document.addEventListener('keydown',(e)=>{
+  const allowed='0123456789+-*/().';
+  if(allowed.includes(e.key)) appendValue(e.key);
+  else if(e.key==='Enter') calculate();
+  else if(e.key==='Backspace') backspace();
+  else if(e.key.toLowerCase()==='c') clearResult();
+});
+</script>
+
+</body>
+</html>

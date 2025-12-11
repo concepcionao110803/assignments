@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Color & Gradient Toolkit</title>
+<style>
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: #f0f2f5;
+    color: #333;
+    padding: 2rem;
+    text-align: center;
+  }
+
+  h1, h2 { margin-bottom: 1rem; }
+
+  #toolContainer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-around;
+    gap: 2rem;
+    margin-bottom: 2rem;
+  }
+
+  #singleColorSection, #gradientSection {
+    flex: 1;
+    min-width: 300px;
+    background: #fff;
+    padding: 1rem;
+    border-radius: 15px;
+    box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+  }
+
+  #colorDisplay, #gradDisplay {
+    margin: 1rem auto;
+    border-radius: 15px;
+    border: 2px solid #ccc;
+    box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+    transition: background 0.3s ease;
+  }
+
+  #colorDisplay { width: 150px; height: 150px; }
+  #gradDisplay { width: 100%; max-width:250px; height:120px; }
+
+  input[type="color"], select, button {
+    margin: 0.5rem;
+    padding: 0.5rem 1rem;
+    font-size: 1rem;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    cursor: pointer;
+    box-shadow: 0 3px 6px rgba(0,0,0,0.1);
+    transition: background 0.3s ease;
+  }
+
+  button:hover { opacity: 0.9; }
+
+  .color-values span { display: inline-block; margin: 0.5rem; font-weight: bold; }
+
+  .history { margin-top: 1rem; display: flex; justify-content: center; flex-wrap: wrap; gap: 0.5rem; }
+  .history div { width: 30px; height: 30px; border-radius: 5px; cursor: pointer; border: 1px solid #ccc; }
+
+  #previewBox {
+    width: 100%;
+    max-width: 600px;
+    height: 200px;
+    margin: 1rem auto;
+    border-radius: 10px;
+    border: 2px solid #ccc;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    color: #fff;
+    transition: background 0.3s ease;
+  }
+</style>
+</head>
+<body>
+
+<h1>Color & Gradient Toolkit</h1>
+
+<div id="toolContainer">
+
+  <!-- Color Picker -->
+  <section id="singleColorSection">
+    <h2>Color Picker</h2>
+    <input type="color" id="colorInput" value="#ff0000">
+    <div class="color-values">
+      <p>HEX: <span id="hexValue">#ff0000</span></p>
+      <p>RGB: <span id="rgbValue">255, 0, 0</span></p>
+      <p>HSL: <span id="hslValue">0, 100%, 50%</span></p>
+    </div>
+    <div id="colorDisplay"></div>
+    <button id="copyBtn">Copy HEX</button>
+    <button id="randomBtn">Random Color</button>
+    <div class="history" id="colorHistory"></div>
+  </section>
+
+  <!-- Gradient Generator -->
+  <section id="gradientSection">
+    <h2>Gradient Generator</h2>
+    <input type="color" id="gradColor1" value="#ff0000">
+    <input type="color" id="gradColor2" value="#0000ff">
+    <select id="gradDirection">
+      <option value="to right">Left to Right</option>
+      <option value="to left">Right to Left</option>
+      <option value="to bottom">Top to Bottom</option>
+      <option value="to top">Bottom to Top</option>
+      <option value="45deg">Diagonal 45°</option>
+    </select>
+    <div id="gradDisplay"></div>
+    <button id="copyGradBtn">Copy Gradient CSS</button>
+    <button id="randomGradBtn">Random Gradient</button>
+    <button id="randomGradFullBtn">Random Gradient + Direction</button>
+    <div class="history" id="gradHistory"></div>
+  </section>
+
+</div>
+
+<!-- Live Preview -->
+<section id="previewSection">
+  <h2>Live Webpage Preview</h2>
+  <div id="previewBox">Preview Area</div>
+  <button id="applyColorBtn">Apply Color</button>
+  <button id="applyGradientBtn">Apply Gradient</button>
+</section>
+
+<script>
+  // Utilities
+  function hexToRgb(hex) {
+    let bigint = parseInt(hex.slice(1),16);
+    let r=(bigint>>16)&255;
+    let g=(bigint>>8)&255;
+    let b=bigint&255;
+    return [r,g,b];
+  }
+  function rgbToHsl(r,g,b){
+    r/=255;g/=255;b/=255;
+    let max=Math.max(r,g,b), min=Math.min(r,g,b);
+    let h,s,l=(max+min)/2;
+    if(max===min){h=s=0;}
+    else{
+      let d=max-min;
+      s=l>0.5? d/(2-max-min) : d/(max+min);
+      switch(max){ case r: h=(g-b)/d+(g<b?6:0); break; case g: h=(b-r)/d+2; break; case b: h=(r-g)/d+4; break;}
+      h/=6;
+    }
+    return [Math.round(h*360), Math.round(s*100)+'%', Math.round(l*100)+'%'];
+  }
+  function getRandomColor(){
+    return '#'+Math.floor(Math.random()*16777215).toString(16).padStart(6,'0');
+  }
+
+  const previewBox=document.getElementById('previewBox');
+
+  // Color Picker
+  const colorInput=document.getElementById('colorInput');
+  const hexValue=document.getElementById('hexValue');
+  const rgbValue=document.getElementById('rgbValue');
+  const hslValue=document.getElementById('hslValue');
+  const colorDisplay=document.getElementById('colorDisplay');
+  const copyBtn=document.getElementById('copyBtn');
+  const randomBtn=document.getElementById('randomBtn');
+  const colorHistoryDiv=document.getElementById('colorHistory');
+  let colorHistory=[];
+
+  function updateColor(color){
+    colorDisplay.style.background=color;
+    hexValue.textContent=color;
+    const [r,g,b]=hexToRgb(color);
+    rgbValue.textContent=`${r}, ${g}, ${b}`;
+    hslValue.textContent=rgbToHsl(r,g,b).join(', ');
+
+    if(!colorHistory.includes(color)){
+      colorHistory.push(color);
+      const div=document.createElement('div');
+      div.style.background=color;
+      div.title=color;
+      div.addEventListener('click', ()=>{
+        colorInput.value=color; updateColor(color);
+        previewBox.style.background=color;
+        const brightness=(r*299+g*587+b*114)/1000;
+        previewBox.style.color=brightness>125?'#000':'#fff';
+      });
+      colorHistoryDiv.appendChild(div);
+    }
+  }
+
+  colorInput.addEventListener('input', ()=>updateColor(colorInput.value));
+  copyBtn.addEventListener('click', ()=>navigator.clipboard.writeText(colorInput.value).then(()=>alert('Copied HEX!')));
+  randomBtn.addEventListener('click', ()=>{
+    const randomColor=getRandomColor();
+    colorInput.value=randomColor;
+    updateColor(randomColor);
+  });
+  updateColor(colorInput.value);
+
+  // Gradient Generator
+  const gradColor1=document.getElementById('gradColor1');
+  const gradColor2=document.getElementById('gradColor2');
+  const gradDirection=document.getElementById('gradDirection');
+  const gradDisplay=document.getElementById('gradDisplay');
+  const copyGradBtn=document.getElementById('copyGradBtn');
+  const randomGradBtn=document.getElementById('randomGradBtn');
+  const randomGradFullBtn=document.getElementById('randomGradFullBtn');
+  const gradHistoryDiv=document.getElementById('gradHistory');
+  let gradHistory=[];
+  const directions=["to right","to left","to bottom","to top","45deg","135deg","225deg","315deg"];
+
+  function updateGradient(){
+    const gradCSS=`linear-gradient(${gradDirection.value}, ${gradColor1.value}, ${gradColor2.value})`;
+    gradDisplay.style.background=gradCSS;
+
+    const gradKey=`${gradColor1.value}-${gradColor2.value}-${gradDirection.value}`;
+    if(!gradHistory.includes(gradKey)){
+      gradHistory.push(gradKey);
+      const div=document.createElement('div');
+      div.style.background=gradCSS;
+      div.title=gradCSS;
+      div.addEventListener('click', ()=>{
+        updateGradient();
+        previewBox.style.background=gradCSS;
+        const [r1,g1,b1]=hexToRgb(gradColor1.value);
+        const [r2,g2,b2]=hexToRgb(gradColor2.value);
+        const avgR=Math.floor((r1+r2)/2);
+        const avgG=Math.floor((g1+g2)/2);
+        const avgB=Math.floor((b1+b2)/2);
+        const brightness=(avgR*299+avgG*587+avgB*114)/1000;
+        previewBox.style.color=brightness>125?'#000':'#fff';
+      });
+      gradHistoryDiv.appendChild(div);
+    }
+  }
+
+  gradColor1.addEventListener('input', updateGradient);
+  gradColor2.addEventListener('input', updateGradient);
+  gradDirection.addEventListener('change', updateGradient);
+  copyGradBtn.addEventListener('click', ()=>{
+    const gradCSS=`background: linear-gradient(${gradDirection.value}, ${gradColor1.value}, ${gradColor2.value});`;
+    navigator.clipboard.writeText(gradCSS).then(()=>alert('Copied Gradient CSS!'));
+  });
+  randomGradBtn.addEventListener('click', ()=>{
+    gradColor1.value=getRandomColor();
+    gradColor2.value=getRandomColor();
+    updateGradient();
+  });
+  randomGradFullBtn.addEventListener('click', ()=>{
+    gradColor1.value=getRandomColor();
+    gradColor2.value=getRandomColor();
+    gradDirection.value=directions[Math.floor(Math.random()*directions.length)];
+    updateGradient();
+  });
+  updateGradient();
+
+  // Live Preview Buttons
+  const applyColorBtn=document.getElementById('applyColorBtn');
+  const applyGradientBtn=document.getElementById('applyGradientBtn');
+
+  applyColorBtn.addEventListener('click', ()=>{
+    previewBox.style.background=colorInput.value;
+    const [r,g,b]=hexToRgb(colorInput.value);
+    const brightness=(r*299+g*587+b*114)/1000;
+    previewBox.style.color=brightness>125?'#000':'#fff';
+  });
+
+  applyGradientBtn.addEventListener('click', ()=>{
+    const gradCSS=`linear-gradient(${gradDirection.value}, ${gradColor1.value}, ${gradColor2.value})`;
+    previewBox.style.background=gradCSS;
+    const [r1,g1,b1]=hexToRgb(gradColor1.value);
+    const [r2,g2,b2]=hexToRgb(gradColor2.value);
+    const avgR=Math.floor((r1+r2)/2);
+    const avgG=Math.floor((g1+g2)/2);
+    const avgB=Math.floor((b1+b2)/2);
+    const brightness=(avgR*299+avgG*587+avgB*114)/1000;
+    previewBox.style.color=brightness>125?'#000':'#fff';
+  });
+</script>
+
+</body>
+</html>
